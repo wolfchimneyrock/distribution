@@ -20,6 +20,13 @@ case ${DEVICE} in
     PKG_NEED_UNPACK+=" $(get_pkg_directory h700-suspend-stub) ${SYSROOT_PREFIX}/usr/share/h700-suspend-stub"
     PKG_URL="https://github.com/TrustedFirmware-A/trusted-firmware-a/archive/v${PKG_VERSION}.tar.gz"
   ;;
+  A733)
+    # TF-A master (2.15 dev) + the A733 series from github.com/DockSeed/a7s-build
+    # (bootchain/patches/tf-a), as in its board-tested chain.
+    PKG_VERSION="3d425f4f459820a44d24b23464dbc09d6baab7bb"
+    PKG_SHA256="37db9318f173919af92cc0134ae637434e1b302086b6a6d5b7363b2812ece9e7"
+    PKG_URL="https://github.com/TrustedFirmware-A/trusted-firmware-a/archive/${PKG_VERSION}.tar.gz"
+  ;;
   *)
     PKG_VERSION="a881364e03b0c5b3a8c00f20ad6fbdda53a57031"
     # To build a commit use git, to get the submodules
