@@ -8,9 +8,10 @@ jobs:
   kernel:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
+    container: gcc:16.2.0
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -yq flex bison libssl-dev libelf-dev bc kmod
+      - run: apt-get update -q && apt-get install -yq flex bison libssl-dev libelf-dev bc kmod cpio rsync xz-utils
       - name: Build
         shell: bash
         run: |
