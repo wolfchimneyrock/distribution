@@ -1,0 +1,33 @@
+name: RK3588 kernel check
+on:
+  push:
+    branches: [rk3588-zram-kbuild]
+permissions:
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq flex bison libssl-dev libelf-dev bc kmod
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          P=$PWD/projects/ROCKNIX; O=$PWD/out; C=$P/devices/RK3588/linux/linux.aarch64.conf; mkdir -p "$O" "$RUNNER_TEMP/src"
+          curl -fsSL -o "$RUNNER_TEMP/k.tar.xz" https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz
+          echo "0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae  $RUNNER_TEMP/k.tar.xz" | sha256sum -c -
+          tar -xf "$RUNNER_TEMP/k.tar.xz" -C "$RUNNER_TEMP/src" --strip-components=1; cd "$RUNNER_TEMP/src"
+          shopt -s nullglob
+          for p in "$P"/packages/linux/patches/{RK3588,7.2.6,mainline-rockchip,default}/*.patch "$P"/devices/RK3588/patches/linux/*.patch; do
+            echo "patch ${p#"$P"/}"; patch -p1 -s --no-backup-if-mismatch -f < "$p"; done
+          cp "$C" .config; scripts/config --set-str CONFIG_INITRAMFS_SOURCE ""
+          make -s olddefconfig; cp .config "$O/config.new"; diff "$C" .config > "$O/config.diff" || true
+          grep -E 'ZRAM|ZSMALLOC|LZ4' .config
+          make -s -j"$(nproc)" Image modules 2> "$O/build.err" || { tail -40 "$O/build.err"; exit 1; }
+          cp drivers/block/zram/zram.ko mm/zsmalloc.ko Module.symvers "$O/"; find lib crypto -name '*lz4*.ko' -exec cp {} "$O/" \;
+          for k in "$O"/*.ko; do strip --strip-debug "$k"; modinfo "$k" | grep -E '^(filename|vermagic|depends)'; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: kernel-out, path: out, retention-days: 14}
