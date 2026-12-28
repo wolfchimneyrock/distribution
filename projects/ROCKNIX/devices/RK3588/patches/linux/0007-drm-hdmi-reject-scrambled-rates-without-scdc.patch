@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alexey Charkov <alchark@flipper.net>
+Date: Mon, 21 Dec 2026 14:50:24 +0400
+Subject: [PATCH] drm/display: hdmi-state-helper: Reject scrambled rates
+ without sink SCDC
+
+Above 340MHz the TMDS link must be scrambled, and the sink is told to
+expect that over SCDC. Some sinks advertise a Max_TMDS_Character_Rate
+above 340MHz in their HF-VSDB while leaving SCDC_Present clear, e.g. the
+Acer V277U, which claims 600MHz. Such a rate then passes the atomic
+check, and only drm_connector_hdmi_enable_scrambling() notices the sink
+doesn't advertise scrambling, failing with -EINVAL at enable time. The
+source carries on unscrambled and the sink shows a black screen: on the
+V277U this hits its preferred 2560x1440@75Hz mode at 10 bpc (371MHz).
+
+Treat rates above 340MHz as too high for sinks without SCDC scrambling,
+so that mode validation prunes them and the output format selection
+falls back to a lower bpc that fits.
+
+Fixes: 23eef7a1c5f3 ("drm/display: hdmi-state-helper: Set HDMI scrambling requirement")
+Cc: stable@vger.kernel.org
+Link: https://lore.kernel.org/all/20260901193938.547E11F000E9@smtp.kernel.org/
+Signed-off-by: Alexey Charkov <alchark@flipper.net>
+---
+ drivers/gpu/drm/display/drm_hdmi_state_helper.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/drivers/gpu/drm/display/drm_hdmi_state_helper.c b/drivers/gpu/drm/display/drm_hdmi_state_helper.c
+index b302d1d..ff63209 100644
+--- a/drivers/gpu/drm/display/drm_hdmi_state_helper.c
++++ b/drivers/gpu/drm/display/drm_hdmi_state_helper.c
+@@ -564,6 +564,11 @@ hdmi_clock_valid(const struct drm_connector *connector,
+ 	    clock > connector->hdmi.max_tmds_char_rate)
+ 		return MODE_CLOCK_HIGH;
+ 
++	/* Rates above 340MHz need scrambling, which is set up through SCDC */
++	if (clock > HDMI_1_3_TMDS_CHAR_RATE_MAX_HZ &&
++	    !info->hdmi.scdc.scrambling.supported)
++		return MODE_CLOCK_HIGH;
++
+ 	if (funcs && funcs->tmds_char_rate_valid) {
+ 		enum drm_mode_status status;
+ 
+-- 
+2.30.2
+
