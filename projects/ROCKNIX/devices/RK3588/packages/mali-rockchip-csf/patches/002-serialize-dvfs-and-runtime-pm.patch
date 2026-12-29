@@ -1,4 +1,4 @@
-rk: serialize DVFS and runtime PM on mainline
+rk: make GPU frequency changes safe across runtime PM on mainline
 
 On vendor kernels rockchip_opp_dvfs_lock() keeps a frequency change and a
 GPU runtime suspend or resume from running at the same time. Without
@@ -11,6 +11,30 @@ Make the stub take the mutex. Also skip the clock write whenever the GPU is
 suspended, not only with an opp-suspend entry: the resume callback sets the
 current rate.
 
+Ignore opp-suspend here: the runtime PM callbacks already lower and restore
+the clock, and the devfreq core resumes at the opp-suspend rate, where the
+performance governor stays.
+
+--- a/drivers/gpu/arm/valhall/backend/gpu/mali_kbase_devfreq.c
++++ b/drivers/gpu/arm/valhall/backend/gpu/mali_kbase_devfreq.c
+@@ -610,6 +610,17 @@
+ 	/* Explicit free of freq table isn't needed after devfreq_add_device() */
+ 	free_devfreq_freq_table = false;
+ 
++#if !IS_ENABLED(CONFIG_ROCKCHIP_OPP)
++	/* The platform code lowers the clock before runtime suspend and restores
++	 * it on resume. Ignore opp-suspend: the devfreq core would also resume at
++	 * that rate, and the performance governor never raises it again.
++	 */
++	mutex_lock(&kbdev->devfreq->lock);
++	kbdev->devfreq->suspend_freq = 0;
++	kbdev->devfreq->resume_freq = 0;
++	mutex_unlock(&kbdev->devfreq->lock);
++#endif
++
+ 	/* Initialize devfreq suspend/resume workqueue */
+ 	err = kbase_devfreq_work_init(kbdev);
+ 	if (err) {
 --- a/drivers/gpu/arm/valhall/platform/rk/mali_kbase_config_rk.c
 +++ b/drivers/gpu/arm/valhall/platform/rk/mali_kbase_config_rk.c
 @@ -844,19 +844,21 @@
