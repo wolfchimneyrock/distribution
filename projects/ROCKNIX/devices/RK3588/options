@@ -68,7 +68,7 @@
   # Additional Firmware to use ( )
   # Space separated list is supported,
   # e.g. FIRMWARE=""
-    FIRMWARE="ap6256-firmware ap6611s-firmware g610-mali-csffw iwlwifi-firmware ibt-firmware"
+    FIRMWARE="ap6256-firmware ap6611s-firmware g610-mali-csffw ibt-firmware"
 
   # Additional packages to install
     ADDITIONAL_PACKAGES=" inputplumber libmali"
