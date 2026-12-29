@@ -1,0 +1,33 @@
+Subject: [PATCH] mmc: sdhci-of-dwcmshc: rockchip: move the RK3588 HS400 TX clock tap
+
+At HS400 the revision 1 path (RK3588, RK3576) sets the TX clock delay to
+tap 10. A Samsung
+BJTD4R eMMC module then fails its first write with data CRC errors, and
+CQE recovery programs the same tap again, so the card never recovers.
+
+Measured on an Indiedroid Nova at 200 MHz HS400 enhanced strobe, changing
+only this delay register at run time under the Rockchip 6.1 kernel: taps
+1, 3 and 5 to 9 write without errors, taps 10, 11, 12 and 14 fail in
+the first 8 MiB. That kernel itself uses tap 9, one step from the edge,
+and showed one CRC error in a 1 GiB run. Use tap 7.
+
+--- a/drivers/mmc/host/sdhci-of-dwcmshc.c
++++ b/drivers/mmc/host/sdhci-of-dwcmshc.c
+@@ -103,7 +103,7 @@
+ #define DWCMSHC_EMMC_DLL_BYPASS		BIT(24)
+ #define DWCMSHC_EMMC_DLL_DLYENA		BIT(27)
+ #define DLL_TXCLK_TAPNUM_DEFAULT	0x10
+-#define DLL_TXCLK_TAPNUM_90_DEGREES	0xA
++#define DLL_TXCLK_TAPNUM_HS400		0x7
+ #define DLL_TXCLK_TAPNUM_FROM_SW	BIT(24)
+ #define DLL_STRBIN_TAPNUM_DEFAULT	0x4
+ #define DLL_STRBIN_TAPNUM_FROM_SW	BIT(24)
+@@ -852,7 +852,7 @@
+ 		txclk_tapnum = priv->txclk_tapnum;
+ 
+ 	if (rockchip_pdata->revision == 1 && host->mmc->ios.timing == MMC_TIMING_MMC_HS400) {
+-		txclk_tapnum = DLL_TXCLK_TAPNUM_90_DEGREES;
++		txclk_tapnum = DLL_TXCLK_TAPNUM_HS400;
+ 
+ 		extra = DLL_CMDOUT_SRC_CLK_NEG |
+ 			DLL_CMDOUT_EN_SRC_CLK_NEG |
